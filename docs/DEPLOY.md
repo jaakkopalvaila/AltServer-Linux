@@ -204,9 +204,11 @@ A check that isn't OK also prints what to do.
 
 - **Exit code** (Nagios): 0 OK, 1 warning, 2 critical, 3 unknown. A phone that's away from home counts
   as a warning, not critical.
-- **Settings**: the defaults match the unit files in `deploy/`. If yours differ, set
-  `USBMUXD_SOCKET_ADDRESS` or `ALTSERVER_ANISETTE_SERVER` before the command. With more than one iPhone,
-  set `ALTSERVER_MONITOR_UDID` to the phone to check; otherwise the first one netmuxd lists is used.
+- **Settings**: the monitor reads `USBMUXD_SOCKET_ADDRESS`, `ALTSERVER_ANISETTE_SERVER` and
+  `ALTSERVER_ANISETTE_PROTOCOL` from `altserver.service`, so it checks the netmuxd and the anisette server
+  that AltServer uses. The Anisette server line shows the server's name. A variable set before the
+  command overrides the unit. With more than one iPhone, set `ALTSERVER_MONITOR_UDID` to the phone to
+  check; otherwise the first one netmuxd lists is used.
 
 ## 10. The netmuxd watchdog
 

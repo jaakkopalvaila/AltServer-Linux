@@ -320,12 +320,23 @@ class AnisetteTests(unittest.TestCase):
         check, date = monitor.check_anisette_server("https://new.ani.sidestore.io/", fetch)
         self.assertEqual(check["state"], monitor.OK)
         self.assertEqual(urls, ["https://new.ani.sidestore.io/v3/client_info"])
+        self.assertEqual(check["summary"], "new.ani.sidestore.io: v3, Mac client info")
         self.assertEqual(date, "Fri, 06 Nov 2026 12:00:05 GMT")
 
     def test_server_not_a_mac(self):
         def fetch(url):
             return 200, {}, json.dumps({"client_info": "<Pixel 7> <Android;14>", "user_agent": "x"}).encode()
         self.assertEqual(monitor.check_anisette_server("https://x", fetch)[0]["state"], monitor.WARN)
+
+    def test_setting_order(self):
+        service = {"ALTSERVER_ANISETTE_SERVER": "https://unit"}
+        # The process environment wins, then altserver.service, then the default.
+        self.assertEqual(monitor.setting("ALTSERVER_ANISETTE_SERVER", "d", {"ALTSERVER_ANISETTE_SERVER": "https://env"},
+                                         service), "https://env")
+        self.assertEqual(monitor.setting("ALTSERVER_ANISETTE_SERVER", "d", {}, service), "https://unit")
+        self.assertEqual(monitor.setting("ALTSERVER_ANISETTE_SERVER", "d", {}, {}), "d")
+        # A test environ alone never reads the real unit.
+        self.assertEqual(monitor.setting("ALTSERVER_ANISETTE_SERVER", "d", {}), "d")
 
     def test_fetch_refuses_other_schemes(self):
         with self.assertRaises(ValueError):

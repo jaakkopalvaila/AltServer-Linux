@@ -20,10 +20,12 @@ fails: `python3 altserver_monitor.py`. The exit code follows the Nagios conventi
 import argparse
 import datetime
 import email.utils
+import functools
 import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import socket
 import stat
@@ -87,6 +89,33 @@ def run(cmd, timeout=15, env=None, unset=()):
         return None, "%s timed out after %ss" % (cmd[0], timeout)
     except OSError as exc:
         return None, "%s could not be run: %s" % (cmd[0], exc)
+
+
+@functools.lru_cache(maxsize=1)
+def service_environment():
+    """{name: value} of altserver.service's Environment= lines, so a run by hand checks the same netmuxd
+    and anisette server that AltServer uses. Empty if the unit or systemctl isn't there."""
+    rc, out = run(["systemctl", "--user", "show", "altserver.service", "-p", "Environment", "--value"])
+    if rc != 0:
+        return {}
+    try:
+        words = shlex.split(out)
+    except ValueError:
+        return {}
+    return dict(word.split("=", 1) for word in words if "=" in word)
+
+
+def setting(key, default="", environ=None, service=None):
+    """key from this process's environment, else from altserver.service, else default.
+
+    A test that passes its own environ gets no unit settings unless it passes service too.
+    """
+    if environ is None:
+        environ = os.environ
+        service = service_environment() if service is None else service
+    if environ.get(key):
+        return environ[key]
+    return (service or {}).get(key) or default
 
 
 def fetch(url, timeout=10):
@@ -193,7 +222,7 @@ def check_phone_advertisement(run=run):
 # --- netmuxd and the phone -----------------------------------------------------------------------
 
 def mux_address():
-    return os.environ.get("USBMUXD_SOCKET_ADDRESS") or DEFAULT_MUX
+    return setting("USBMUXD_SOCKET_ADDRESS", DEFAULT_MUX)
 
 
 def check_netmuxd(address=None, connect=None):
@@ -407,7 +436,7 @@ def check_profiles(run=run, address=None, now=None):
 # --- anisette v3 and the clock -----------------------------------------------------------------
 
 def anisette_server():
-    return (os.environ.get("ALTSERVER_ANISETTE_SERVER") or DEFAULT_ANISETTE).rstrip("/")
+    return setting("ALTSERVER_ANISETTE_SERVER", DEFAULT_ANISETTE).rstrip("/")
 
 
 def identity_path(server, environ=None):
@@ -427,9 +456,8 @@ def identity_path(server, environ=None):
 def check_anisette_identity(server=None, environ=None):
     """The saved v3 identity: present and readable by its owner only. Losing it means 2FA again."""
     name = "Anisette identity"
-    environ = os.environ if environ is None else environ
     server = server or anisette_server()
-    if (environ.get("ALTSERVER_ANISETTE_PROTOCOL") or "auto") == "v1":
+    if setting("ALTSERVER_ANISETTE_PROTOCOL", "auto", environ) == "v1":
         return result(name, WARN, "ALTSERVER_ANISETTE_PROTOCOL=v1: no saved identity",
                       "", "With v1 Apple may see a new device at every sign-in and ask for a code each time.")
     path = identity_path(server, environ)
@@ -459,25 +487,26 @@ def check_anisette_server(server=None, fetch=fetch):
     name = "Anisette server"
     server = (server or anisette_server()).rstrip("/")
     url = server + "/v3/client_info"
+    host = urllib.parse.urlsplit(server).netloc or server
     try:
         status, headers, body = fetch(url)
     except (OSError, ValueError) as exc:
-        return result(name, FAIL, "Unreachable", "%s: %s" % (url, exc),
+        return result(name, FAIL, "%s unreachable" % host, "%s: %s" % (url, exc),
                       "Sign-in and AltStore's refresh need it. Check the network, or choose another "
                       "server with ALTSERVER_ANISETTE_SERVER."), None
     date = headers.get("Date") or headers.get("date")
     if status != 200:
-        return result(name, FAIL, "%s answered HTTP %d" % (url, status)), date
+        return result(name, FAIL, "%s answered HTTP %d" % (url, status), url), date
     try:
         info = json.loads(body.decode("utf-8", "replace"))
         client_info = info["client_info"]
     except (ValueError, KeyError, TypeError):
-        return result(name, FAIL, "/v3/client_info isn't valid v3 client info", body[:200].decode("utf-8", "replace"),
+        return result(name, FAIL, "%s: /v3/client_info isn't valid v3 client info" % host, body[:200].decode("utf-8", "replace"),
                       "The server doesn't speak anisette v3."), date
     if "Mac" not in client_info:
-        return result(name, WARN, "The server's identity isn't a Mac", client_info,
+        return result(name, WARN, "%s: the identity isn't a Mac" % host, client_info,
                       "Apple accepts only Mac anisette since 2026-10-21 (-80046; README-NG, Fix 5)."), date
-    return result(name, OK, "v3, Mac client info", client_info), date
+    return result(name, OK, "%s: v3, Mac client info" % host, client_info), date
 
 
 def check_clock(server_date=None, run=run, now=None):
