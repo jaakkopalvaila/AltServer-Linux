@@ -1,0 +1,23 @@
+# Runs netmuxd_watchdog.py once; started by netmuxd-watchdog.timer. It runs as root because it
+# restarts the netmuxd system service. The script is installed root-owned outside any home folder.
+# Install:
+#   sudo install -m 755 netmuxd_watchdog.py /usr/local/sbin/netmuxd-watchdog
+#   sudo cp netmuxd-watchdog.service netmuxd-watchdog.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now netmuxd-watchdog.timer
+
+[Unit]
+Description=Restart netmuxd when it has lost an advertising phone
+After=netmuxd.service avahi-daemon.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015
+# Optional: only your phone. Its mDNS host name is the 7th field of
+#   avahi-browse -rpt _apple-mobdev2._tcp
+#Environment=NETMUXD_WATCHDOG_HOST=iPhone.local
+ExecStart=/usr/local/sbin/netmuxd-watchdog
+# One run a minute: keep systemd's own "Starting/Finished" lines out of the journal and log the
+# script's few lines (a restart, a recovery) at notice.
+SyslogLevel=notice
+LogLevelMax=notice
