@@ -48,11 +48,12 @@ curl -LO https://github.com/jaakkopalvaila/AltServer-Linux/releases/download/ng-
 chmod +x AltServer-x86_64
 ```
 
-netmuxd, from [jkcoxson/netmuxd](https://github.com/jkcoxson/netmuxd/releases) (the build for your CPU),
-installed as `/usr/local/bin/netmuxd`:
+netmuxd, from [jkcoxson/netmuxd](https://github.com/jkcoxson/netmuxd/releases). On arm64, use
+`aarch64` in place of `x86_64`:
 
 ```bash
-sudo install -m 755 netmuxd-<your-architecture> /usr/local/bin/netmuxd
+curl -L https://github.com/jkcoxson/netmuxd/releases/latest/download/netmuxd-x86_64-unknown-linux-gnu.tar.gz | tar xz
+sudo install -m 755 netmuxd /usr/local/bin/netmuxd
 ```
 
 Get the example files: `git clone -b ng https://github.com/jaakkopalvaila/AltServer-Linux` or download
@@ -106,8 +107,13 @@ The unit starts netmuxd with two flags that matter
    ```
 
    If nothing appears, turn on Wi-Fi connections once while the cable is connected. On a Mac, use
-   Finder: "Show this iPhone when on Wi-Fi". On Linux, use
-   `pymobiledevice3 lockdown wifi-connections --state on`.
+   Finder: "Show this iPhone when on Wi-Fi". On Linux, use pymobiledevice3 (not in Ubuntu's
+   packages; `pipx run` gets it for one run):
+
+   ```bash
+   sudo apt install pipx
+   pipx run pymobiledevice3 lockdown wifi-connections on
+   ```
 
 3. Unplug the cable and restart netmuxd so it reads the new record. Then check that AltServer will
    find the phone through netmuxd:
