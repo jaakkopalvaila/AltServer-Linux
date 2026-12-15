@@ -307,7 +307,6 @@ sign-in and the anisette identity file, AltStore, and troubleshooting. The examp
 - the days left on the sideloaded apps' provisioning profiles;
 - the anisette v3 server and identity file, and the clock.
 
-It keeps a JSON-lines history, exits with Nagios codes, and notifies an ntfy topic when a check's state
-changes. Its process, mDNS and device checks are adapted from
+It keeps a JSON-lines history and exits with Nagios codes. Its process, mDNS and device checks are adapted from
 [Ben-Diehlci/altserver-linux](https://github.com/Ben-Diehlci/altserver-linux)'s `web/status_checks.py`
 (AGPL-3.0).

@@ -11,7 +11,6 @@ import stat
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -386,109 +385,7 @@ class RunTests(unittest.TestCase):
         with open(path) as fh:
             self.assertEqual(len(fh.read().splitlines()), 3)
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-        self.assertEqual(monitor.recent_states(path, 2), [{"A": monitor.OK}, {"A": monitor.WARN}])
         self.assertEqual(os.listdir(os.path.dirname(path)), ["history.jsonl"])
-
-    def test_changes_only(self):
-        checks = [self.check("A", monitor.OK), self.check("B", monitor.WARN), self.check("C", monitor.FAIL)]
-        changed = monitor.changes([{"A": monitor.OK, "B": monitor.WARN, "C": monitor.OK}], checks)
-        self.assertEqual([(check["name"], before, after) for check, before, after in changed],
-                         [("C", monitor.OK, monitor.FAIL)])
-        # A first run reports only what isn't OK.
-        self.assertEqual([check["name"] for check, _, _ in monitor.changes([], checks)], ["B", "C"])
-
-    def test_phone_checks_notify_once_the_state_holds(self):
-        name = "iPhone reachability"
-        away = [self.check(name, monitor.FAIL)]
-        home = {name: monitor.OK}
-        gone = {name: monitor.FAIL}
-        # One run, two runs, three runs away: quiet. Four in a row: one notification.
-        self.assertEqual(monitor.changes([home, home, home], away), [])
-        self.assertEqual(monitor.changes([home, home, gone], away), [])
-        self.assertEqual(monitor.changes([home, gone, gone], away), [])
-        changed = monitor.changes([home, gone, gone, gone], away)
-        self.assertEqual([(before, after) for _, before, after in changed], [(monitor.OK, monitor.FAIL)])
-        # The fifth run away is not news.
-        self.assertEqual(monitor.changes([gone, gone, gone, gone], away), [])
-        # A nap of one run never notifies, in either direction.
-        back = [self.check(name, monitor.OK)]
-        self.assertEqual(monitor.changes([home, home, gone], back), [])
-        # A new install with the phone away: no earlier state is known, so no "OK -> CRITICAL".
-        self.assertEqual(monitor.changes([gone, gone, gone], away), [])
-
-    def test_undelivered_change_is_sent_again(self):
-        checks = [self.check("A", monitor.FAIL)]
-        self.assertEqual(monitor.changes([{"A": monitor.FAIL}], checks), [])
-        changed = monitor.changes([{"A": monitor.FAIL}], checks, unsent={"A": monitor.OK})
-        self.assertEqual([(before, after) for _, before, after in changed], [(monitor.OK, monitor.FAIL)])
-        # Recovered before delivery: nothing left to say.
-        self.assertEqual(monitor.changes([{"A": monitor.FAIL}], [self.check("A", monitor.OK)],
-                                         unsent={"A": monitor.OK}), [])
-
-    def test_failed_send_is_recorded_and_retried(self):
-        directory = tempfile.mkdtemp()
-        history = os.path.join(directory, "history.jsonl")
-        ntfy = os.path.join(directory, "ntfy-url")
-        with open(ntfy, "w") as fh:
-            fh.write("https://ntfy.sh/t\n")
-        os.chmod(ntfy, 0o600)
-        checks = [self.check("AltServer process", monitor.FAIL)]
-        sent = []
-
-        def unreachable(*args):
-            raise OSError("Network is unreachable")
-
-        env = {"ALTSERVER_MONITOR_HISTORY": history, "ALTSERVER_MONITOR_NTFY_FILE": ntfy}
-        with mock.patch.dict(os.environ, env), mock.patch.object(monitor, "run_checks", return_value=checks), \
-                mock.patch("sys.stdout"):
-            with mock.patch.object(monitor, "send_ntfy", side_effect=unreachable):
-                monitor.main([])
-            self.assertEqual(monitor.unsent_changes(history), {"AltServer process": monitor.OK})
-            with mock.patch.object(monitor, "send_ntfy", side_effect=lambda *a: sent.append(a)):
-                monitor.main([])
-            self.assertEqual(len(sent), 1)
-            self.assertEqual(monitor.unsent_changes(history), {})
-
-    def test_notification_has_no_udid(self):
-        check = monitor.result("iPhone reachability", monitor.FAIL, "Lost %s" % UDID)
-        title, body, priority = monitor.notification([(check, monitor.OK, monitor.FAIL)], hostname="koti")
-        self.assertNotIn(UDID, title + body)
-        self.assertEqual(priority, "high")
-        self.assertIn("OK -> CRITICAL", body)
-
-    def test_ntfy_url_file_must_be_private(self):
-        directory = tempfile.mkdtemp()
-        path = os.path.join(directory, "ntfy-url")
-        self.assertIsNone(monitor.read_ntfy_url(path)[0])
-        with open(path, "w") as fh:
-            fh.write("https://ntfy.sh/secret-topic\n")
-        os.chmod(path, 0o644)
-        url, why_not = monitor.read_ntfy_url(path)
-        self.assertIsNone(url)
-        self.assertIn("chmod 600", why_not)
-        os.chmod(path, 0o600)
-        self.assertEqual(monitor.read_ntfy_url(path), ("https://ntfy.sh/secret-topic", ""))
-
-    def test_send_ntfy(self):
-        sent = []
-
-        class Response:
-            status = 200
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-        def urlopen(request, timeout):
-            sent.append(request)
-            return Response()
-
-        monitor.send_ntfy("https://ntfy.sh/t", "Title", "Body", "high", urlopen=urlopen)
-        self.assertEqual(sent[0].get_method(), "POST")
-        self.assertEqual(sent[0].data, b"Body")
-        self.assertEqual(sent[0].get_header("Priority"), "high")
 
 
 if __name__ == "__main__":

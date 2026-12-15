@@ -198,7 +198,7 @@ Install and test:
 cp deploy/altserver_monitor.py ~/AltServer/
 cp deploy/altserver-monitor.service deploy/altserver-monitor.timer ~/.config/systemd/user/
 systemctl --user daemon-reload
-python3 ~/AltServer/altserver_monitor.py --no-history --no-notify    # one run, nothing recorded
+python3 ~/AltServer/altserver_monitor.py --no-history    # one run, nothing recorded
 systemctl --user enable --now altserver-monitor.timer
 systemctl --user list-timers altserver-monitor.timer
 ```
@@ -209,16 +209,6 @@ systemctl --user list-timers altserver-monitor.timer
   mode 600, the last 2000 runs).
 - **More than one iPhone**: set `ALTSERVER_MONITOR_UDID` in `altserver-monitor.service` to the phone to
   check. Otherwise the first one netmuxd lists is used.
-
-**Notifications.** The monitor posts to an [ntfy](https://ntfy.sh) topic when a check changes state.
-The phone checks (advertising, reachability, profiles) notify only after the new state has held for 4
-runs (1.5 hours), so a sleeping phone isn't news. Messages never contain the phone's UDID. The topic
-URL is a secret, so keep it in a file only you can read:
-
-```bash
-install -D -m 600 /dev/null ~/.config/AltServer/ntfy-url
-echo "https://ntfy.sh/<your-secret-topic>" > ~/.config/AltServer/ntfy-url
-```
 
 ## 10. The netmuxd watchdog
 

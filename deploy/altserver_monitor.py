@@ -10,7 +10,7 @@ AGPL-3.0 like this repository. Differences from that file:
     /v3/client_info. It never fetches the server root, never provisions and never contacts Apple;
   * the clock check trusts local NTP, because the v3 client stamps X-Apple-I-Client-Time locally;
   * a new check counts the days until the sideloaded apps' provisioning profiles expire;
-  * results go to a JSON-lines history and, on a change of state, to an ntfy topic.
+  * results go to a JSON-lines history.
 
 AltServer can't report its own failures: a lost mDNS advertisement or an expired profile shows up a
 week later as an app that won't open. These checks make that visible. Run by altserver-monitor.timer
@@ -54,12 +54,6 @@ EXPIRY_WARNING_DAYS = 2
 # in the overall state (the check itself still says CRITICAL).
 DEVICE_DEPENDENT = ("iPhone advertising", "iPhone reachability")
 
-# Checks that follow the phone around: a phone asleep for one run, or away for the evening, flips them.
-# Their notifications wait until the new state has held for DEBOUNCE_RUNS runs (1.5 hours at 30
-# minutes), so ntfy reports a phone that is gone, not every nap. Other checks notify at once.
-DEBOUNCED = DEVICE_DEPENDENT + ("Provisioning profiles",)
-DEBOUNCE_RUNS = 4
-
 HISTORY_MAX_LINES = 2000  # about six weeks at one run every 30 minutes
 
 SECONDS_PER_DAY = 86400
@@ -70,7 +64,7 @@ UDID_PATTERN = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b|\b[0-9A-Fa-f]{40}
 
 
 def scrub(text):
-    """The text with any UDID replaced, so it can go to the history file and to ntfy."""
+    """The text with any UDID replaced, so it can go to the history file."""
     return UDID_PATTERN.sub("<UDID>", text or "")
 
 
@@ -523,7 +517,7 @@ def check_clock(server_date=None, run=run, now=None):
     return result(name, OK, "In sync", detail)
 
 
-# --- the run, history and notifications -------------------------------------------------------
+# --- the run and its history -------------------------------------------------------
 
 def run_checks():
     anisette, server_date = check_anisette_server()
@@ -562,25 +556,6 @@ def history_path(environ=None):
     return environ.get("ALTSERVER_MONITOR_HISTORY") or os.path.join(state_home(environ), "monitor-history.jsonl")
 
 
-def recent_states(path, count=DEBOUNCE_RUNS):
-    """[{check name: state}] of the history's last count runs, oldest first."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except FileNotFoundError:
-        return []
-    runs = []
-    for line in reversed(lines):
-        try:
-            entry = json.loads(line)
-            runs.insert(0, {name: check["state"] for name, check in entry["checks"].items()})
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue  # a damaged line (an interrupted write, a hand edit) doesn't stop the history
-        if len(runs) == count:
-            break
-    return runs
-
-
 def append_history(path, entry, max_lines=HISTORY_MAX_LINES):
     """Append one run as a JSON line, keep the last max_lines, file mode 600."""
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
@@ -598,82 +573,9 @@ def append_history(path, entry, max_lines=HISTORY_MAX_LINES):
     os.replace(temporary, path)
 
 
-def unsent_changes(path):
-    """{check name: state before} of the last run's changes that ntfy didn't receive."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-        unsent = json.loads(lines[-1]).get("unsent", {}) if lines else {}
-    except (FileNotFoundError, ValueError, AttributeError):
-        return {}
-    return unsent if isinstance(unsent, dict) else {}
-
-
-def changes(history, checks, unsent=None):
-    """[(check, state before, new state)] to notify about. history: earlier runs' states, oldest first.
-
-    A check missing from history counts as OK before. A DEBOUNCED check is reported once, when its new
-    state has held for DEBOUNCE_RUNS runs including this one and an earlier state is known. unsent: the
-    last run's changes that weren't delivered; their earlier state counts, so they are tried again.
-    """
-    unsent = unsent or {}
-    changed = []
-    for check in checks:
-        name, state = check["name"], check["state"]
-        if name in DEBOUNCED:
-            streak = history[-(DEBOUNCE_RUNS - 1):]
-            if len(history) < DEBOUNCE_RUNS or any(run.get(name, OK) != state for run in streak):
-                continue
-            before = history[-DEBOUNCE_RUNS].get(name, OK)
-        else:
-            before = history[-1].get(name, OK) if history else OK
-        before = unsent.get(name, before)
-        if before != state:
-            changed.append((check, before, state))
-    return changed
-
-
-def ntfy_url_path(environ=None):
-    environ = os.environ if environ is None else environ
-    base = environ.get("XDG_CONFIG_HOME") or os.path.join(environ.get("HOME", ""), ".config")
-    return environ.get("ALTSERVER_MONITOR_NTFY_FILE") or os.path.join(base, "AltServer", "ntfy-url")
-
-
-def read_ntfy_url(path):
-    """The topic URL, or (None, why not). The topic name is a secret: the file must be mode 600."""
-    try:
-        info = os.stat(path)
-    except FileNotFoundError:
-        return None, "not configured (%s doesn't exist)" % path
-    if stat.S_IMODE(info.st_mode) & 0o077:
-        return None, "not sent: %s is readable by others, chmod 600 it" % path
-    with open(path, encoding="utf-8") as fh:
-        url = fh.read().strip()
-    if not url.startswith(("https://", "http://")):
-        return None, "not sent: %s doesn't contain an http(s) URL" % path
-    return url, ""
-
-
-def notification(changed, hostname=None):
-    """(title, body, priority) for the changed checks. Nothing in it names the phone."""
-    hostname = hostname or socket.gethostname()
-    lines = ["%s: %s -> %s. %s" % (check["name"], before, after, check["summary"]) for check, before, after in changed]
-    worst = next((state for state in SEVERITY if state in [after for _, _, after in changed]), OK)
-    priority = {FAIL: "high", WARN: "default", UNKNOWN: "default", OK: "low"}[worst]
-    return "AltServer on %s: %s" % (hostname, worst), scrub("\n".join(lines)), priority
-
-
-def send_ntfy(url, title, body, priority, urlopen=urllib.request.urlopen):
-    request = urllib.request.Request(url, data=body.encode("utf-8"), method="POST",
-                                     headers={"Title": title, "Priority": priority, "Tags": "iphone"})
-    with urlopen(request, timeout=15) as response:
-        return response.status
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="AltServer-Linux health check (Nagios exit codes).")
-    parser.add_argument("--no-history", action="store_true", help="don't read or write the history file")
-    parser.add_argument("--no-notify", action="store_true", help="don't send ntfy notifications")
+    parser.add_argument("--no-history", action="store_true", help="don't write the history file")
     args = parser.parse_args(argv)
 
     checks = run_checks()
@@ -686,25 +588,11 @@ def main(argv=None):
     print("Overall: %s" % overall)
 
     if not args.no_history:
-        path = history_path()
-        changed = changes(recent_states(path), checks, unsent_changes(path))
         now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
         entry = {"time": now, "overall": overall,
                  "checks": {check["name"]: {"state": check["state"], "summary": check["summary"]}
                             for check in checks}}
-        if changed and not args.no_notify:
-            url, why_not = read_ntfy_url(ntfy_url_path())
-            if url:
-                try:
-                    send_ntfy(url, *notification(changed))
-                    print("Notified: %d change(s)" % len(changed))
-                except (OSError, ValueError) as exc:
-                    # Typically the network is down. Keep the changes, so the next run sends them.
-                    entry["unsent"] = {check["name"]: before for check, before, _ in changed}
-                    print("ntfy failed, will retry next run: %s" % exc)
-            else:
-                print("ntfy %s" % why_not)
-        append_history(path, entry)
+        append_history(history_path(), entry)
 
     return EXIT_CODES[overall]
 
