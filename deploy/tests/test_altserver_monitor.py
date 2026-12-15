@@ -7,7 +7,6 @@ import datetime
 import json
 import os
 import plistlib
-import stat
 import sys
 import tempfile
 import unittest
@@ -375,17 +374,6 @@ class RunTests(unittest.TestCase):
     def test_phone_away_is_not_critical(self):
         checks = [self.check("iPhone reachability", monitor.FAIL), self.check("AltServer process", monitor.OK)]
         self.assertEqual(monitor.overall_state(checks), monitor.WARN)
-
-    def test_history_round_trip_trim_and_mode(self):
-        path = os.path.join(tempfile.mkdtemp(), "state", "history.jsonl")
-        for i in range(5):
-            monitor.append_history(path, {"time": str(i), "overall": monitor.OK,
-                                          "checks": {"A": {"state": monitor.OK if i < 4 else monitor.WARN}}},
-                                   max_lines=3)
-        with open(path) as fh:
-            self.assertEqual(len(fh.read().splitlines()), 3)
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-        self.assertEqual(os.listdir(os.path.dirname(path)), ["history.jsonl"])
 
 
 if __name__ == "__main__":

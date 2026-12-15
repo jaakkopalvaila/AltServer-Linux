@@ -301,12 +301,12 @@ system service, AltServer as a user service, journal limits, the one-time USB pa
 sign-in and the anisette identity file, AltStore, and troubleshooting. The example unit files are in
 [deploy/](deploy).
 
-`deploy/altserver_monitor.py` checks the host every 30 minutes (a systemd user timer):
+`deploy/altserver_monitor.py` checks the host in one run, when you start it:
 - the AltServer process and its mDNS advertisement;
 - netmuxd, and the phone's advertisement and reachability;
 - the days left on the sideloaded apps' provisioning profiles;
 - the anisette v3 server and identity file, and the clock.
 
-It keeps a JSON-lines history and exits with Nagios codes. Its process, mDNS and device checks are adapted from
+It exits with Nagios codes. Its process, mDNS and device checks are adapted from
 [Ben-Diehlci/altserver-linux](https://github.com/Ben-Diehlci/altserver-linux)'s `web/status_checks.py`
 (AGPL-3.0).

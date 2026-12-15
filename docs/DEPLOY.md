@@ -177,8 +177,9 @@ with no code prompt. After step 6, Apple already trusts the identity AltStore bo
 
 ## 9. The monitor
 
-[`deploy/altserver_monitor.py`](../deploy/altserver_monitor.py) checks the host every 30 minutes from a
-systemd user timer. It uses only the Python standard library.
+[`deploy/altserver_monitor.py`](../deploy/altserver_monitor.py) checks the whole chain in one run. Run
+it when something fails, for example when an app doesn't refresh. It uses only the Python standard
+library.
 
 | Check | What it tells you |
 | --- | --- |
@@ -192,23 +193,20 @@ systemd user timer. It uses only the Python standard library.
 | Anisette identity | The identity file exists with mode 600. |
 | Clock | NTP is synchronised and the clock agrees with the anisette server's. |
 
-Install and test:
+Install and run:
 
 ```bash
 cp deploy/altserver_monitor.py ~/AltServer/
-cp deploy/altserver-monitor.service deploy/altserver-monitor.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-python3 ~/AltServer/altserver_monitor.py --no-history    # one run, nothing recorded
-systemctl --user enable --now altserver-monitor.timer
-systemctl --user list-timers altserver-monitor.timer
+python3 ~/AltServer/altserver_monitor.py
 ```
+
+A check that isn't OK also prints what to do.
 
 - **Exit code** (Nagios): 0 OK, 1 warning, 2 critical, 3 unknown. A phone that's away from home counts
   as a warning, not critical.
-- **History**: every run is appended to `~/.local/state/AltServer/monitor-history.jsonl` (JSON lines,
-  mode 600, the last 2000 runs).
-- **More than one iPhone**: set `ALTSERVER_MONITOR_UDID` in `altserver-monitor.service` to the phone to
-  check. Otherwise the first one netmuxd lists is used.
+- **Settings**: the defaults match the unit files in `deploy/`. If yours differ, set
+  `USBMUXD_SOCKET_ADDRESS` or `ALTSERVER_ANISETTE_SERVER` before the command. With more than one iPhone,
+  set `ALTSERVER_MONITOR_UDID` to the phone to check; otherwise the first one netmuxd lists is used.
 
 ## 10. The netmuxd watchdog
 
@@ -239,7 +237,8 @@ If you followed an older guide:
 - **The address proxy for netmuxd** (`muxaddr-proxy`, port 27016): not needed (Fix 3). Disable it.
 - **A local anisette container on port 6969** (`dadoum/anisette-v3-server`): its Android identity is
   refused since 2026-10-21 (-80046). Remove it, along with any `ExecStartPre` wait for it.
-- **An older health script**: replace it with the monitor (step 9).
+- **An older health script, or the monitor's timer** (`altserver-monitor.timer`): disable it and delete
+  its unit files. Run the monitor by hand instead (step 9).
 
 ## Troubleshooting
 
@@ -256,4 +255,4 @@ again.
 | "still requires two-factor authentication" | The code went the wrong way. Set `ALTSERVER_2FA=sms` (or `trusteddevice`) for the command-line sign-in (Fix 7). |
 | Phone not found | Run the monitor. The netmuxd, iPhone advertising and iPhone reachability checks show which link is broken. |
 | "AltServer could not find the device" while the phone is awake | netmuxd lost the phone. Run `sudo systemctl restart netmuxd`, then start the install at once. The watchdog (step 10) does this for you. |
-| Apps expired | Refresh in AltStore or from the command line (step 6). The monitor warns 2 days ahead. |
+| Apps expired | Refresh in AltStore or from the command line (step 6). The monitor's Provisioning profiles check shows the days left. |

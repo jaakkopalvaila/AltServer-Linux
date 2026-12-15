@@ -9,13 +9,12 @@ AGPL-3.0 like this repository. Differences from that file:
   * the anisette check is for anisette v3: the saved identity file and the server's static
     /v3/client_info. It never fetches the server root, never provisions and never contacts Apple;
   * the clock check trusts local NTP, because the v3 client stamps X-Apple-I-Client-Time locally;
-  * a new check counts the days until the sideloaded apps' provisioning profiles expire;
-  * results go to a JSON-lines history.
+  * a new check counts the days until the sideloaded apps' provisioning profiles expire.
 
 AltServer can't report its own failures: a lost mDNS advertisement or an expired profile shows up a
-week later as an app that won't open. These checks make that visible. Run by altserver-monitor.timer
-every 30 minutes (deploy/). The exit code follows the Nagios convention: 0 OK, 1 WARNING, 2 CRITICAL,
-3 UNKNOWN. Nothing here prints or sends the phone's UDID.
+week later as an app that won't open. These checks make that visible. Run it by hand when something
+fails: `python3 altserver_monitor.py`. The exit code follows the Nagios convention: 0 OK, 1 WARNING,
+2 CRITICAL, 3 UNKNOWN. Nothing here prints the phone's UDID.
 """
 
 import argparse
@@ -54,8 +53,6 @@ EXPIRY_WARNING_DAYS = 2
 # in the overall state (the check itself still says CRITICAL).
 DEVICE_DEPENDENT = ("iPhone advertising", "iPhone reachability")
 
-HISTORY_MAX_LINES = 2000  # about six weeks at one run every 30 minutes
-
 SECONDS_PER_DAY = 86400
 MAX_RESPONSE_BYTES = 65536  # /v3/client_info is a few hundred bytes
 
@@ -64,7 +61,7 @@ UDID_PATTERN = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b|\b[0-9A-Fa-f]{40}
 
 
 def scrub(text):
-    """The text with any UDID replaced, so it can go to the history file."""
+    """The text with any UDID replaced."""
     return UDID_PATTERN.sub("<UDID>", text or "")
 
 
@@ -517,7 +514,7 @@ def check_clock(server_date=None, run=run, now=None):
     return result(name, OK, "In sync", detail)
 
 
-# --- the run and its history -------------------------------------------------------
+# --- the run -------------------------------------------------------
 
 def run_checks():
     anisette, server_date = check_anisette_server()
@@ -545,38 +542,8 @@ def overall_state(checks):
     return next((state for state in SEVERITY if state in states), OK)
 
 
-def state_home(environ=None):
-    environ = os.environ if environ is None else environ
-    base = environ.get("XDG_STATE_HOME") or os.path.join(environ.get("HOME", ""), ".local", "state")
-    return os.path.join(base, "AltServer")
-
-
-def history_path(environ=None):
-    environ = os.environ if environ is None else environ
-    return environ.get("ALTSERVER_MONITOR_HISTORY") or os.path.join(state_home(environ), "monitor-history.jsonl")
-
-
-def append_history(path, entry, max_lines=HISTORY_MAX_LINES):
-    """Append one run as a JSON line, keep the last max_lines, file mode 600."""
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except FileNotFoundError:
-        lines = []
-    lines = (lines + [json.dumps(entry, sort_keys=True)])[-max_lines:]
-    # A name of its own, so a manual run and the timer's run can't write the same temporary file.
-    temporary = "%s.%d.tmp" % (path, os.getpid())
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-    os.replace(temporary, path)
-
-
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="AltServer-Linux health check (Nagios exit codes).")
-    parser.add_argument("--no-history", action="store_true", help="don't write the history file")
-    args = parser.parse_args(argv)
+    argparse.ArgumentParser(description="AltServer-Linux health check (Nagios exit codes).").parse_args(argv)
 
     checks = run_checks()
     overall = overall_state(checks)
@@ -586,13 +553,6 @@ def main(argv=None):
             line += "  [%s]" % check["fix"]
         print(line)
     print("Overall: %s" % overall)
-
-    if not args.no_history:
-        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
-        entry = {"time": now, "overall": overall,
-                 "checks": {check["name"]: {"state": check["state"], "summary": check["summary"]}
-                            for check in checks}}
-        append_history(history_path(), entry)
 
     return EXIT_CODES[overall]
 

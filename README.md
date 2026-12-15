@@ -44,9 +44,9 @@ A free Apple ID allows 3 sideloaded apps at a time and 10 new app IDs per week.
 2. Follow **[docs/DEPLOY.md](docs/DEPLOY.md)**. It takes a fresh Ubuntu host to apps that refresh over
    Wi-Fi: packages, netmuxd, the one-time USB pairing, the first sign-in, AltServer as a systemd user
    service, AltStore, and troubleshooting.
-3. Optional: turn on the [health monitor](docs/DEPLOY.md#9-the-monitor). Every 30 minutes it checks
-   AltServer, netmuxd, the phone, the days the apps have left, the anisette server and the clock, and
-   keeps a history of the results.
+3. Optional: install the [health monitor](docs/DEPLOY.md#9-the-monitor). Run it when something fails.
+   It checks AltServer, netmuxd, the phone, the days the apps have left, the anisette server and the
+   clock in one run.
 4. Optional: install the [netmuxd watchdog](docs/DEPLOY.md#10-the-netmuxd-watchdog). It restarts netmuxd
    when netmuxd loses the phone.
 
