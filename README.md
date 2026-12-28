@@ -33,6 +33,9 @@ A free Apple ID allows 3 sideloaded apps at a time and 10 new app IDs per week.
 
 - **The first pairing needs a USB cable.**
 - **The phone must be on the same network** when a refresh is due.
+- **AltStore on the phone may not be able to sign in** (`-20970`, since 25 December 2026), because it signs in
+  to Apple itself. Until AltStore is updated, install and renew apps from the command line
+  ([README-NG.md, Fix 9](README-NG.md)).
 - **AltJIT is not supported.**
 - **One signer per Apple ID.** Do not use the same Apple ID with AltServer on a Mac or PC, Sideloadly
   or Xcode at the same time: each one revokes the other's certificate.
@@ -59,6 +62,7 @@ take days. After one or two failures, stop and read the log before you try again
 | --- | --- |
 | iOS 26.4+ / 27 signing | **Fixed.** Signed apps launch again (ldid from AltServer for Windows 1.7.4) |
 | Apple sign-in, 2026 blocks | **Fixed.** Mac anisette with the v3 protocol by default, so Apple sees one stable device |
+| `-20970` since 25 December 2026 | **Fixed** for sign-ins from this host. AltStore on the phone needs its own update |
 | Two-factor codes | Trusted-device and **SMS** codes, chosen automatically from the account's settings |
 | netmuxd >= 0.3 | **Fixed.** Connects to netmuxd directly; no address-translation proxy |
 | Logs | No passwords, codes, tokens or anisette secrets in the output |

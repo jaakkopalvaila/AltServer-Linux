@@ -237,6 +237,31 @@ Verified on 2026-11-05 against `new.ani.sidestore.io` with a made-up account: th
 an identity and saved it (mode 600), the second run reused it without provisioning, and both times
 Apple answered the password step with `-20970`, so the v3 anisette passed every check before it.
 
+## Fix 9 — 25 December 2026: -20970 with the right password
+
+Since 25 December 2026 Apple answers a GrandSlam request that doesn't name the client app with `-20970`
+"Your account information was entered incorrectly". It does so before it looks at the account, so the
+message says nothing about the password. AltServer, AltStore, SideStore and other sideloaders all
+failed this way (altstoreio/AltStore#1922).
+
+`AltSign/AppleAPI+Authentication.cpp` now sends the same values as rileytestut/AltSign#68:
+
+- `capp` = `Xcode` in the request's `cpd` dictionary (`init`, `complete` and `apptokens`)
+- the headers `X-Apple-Client-App-Name: Xcode` and `X-Apple-I-Client-Bundle-Id: com.apple.dt.Xcode`
+- `X-Apple-Client-App-Name` in the two-factor requests
+
+**This does not fix AltStore on the phone.** AltStore signs in to Apple itself and only gets anisette data
+from AltServer, so it needs its own update. Until then, install and renew apps from the command line.
+
+With the app named, Apple can refuse the anisette identity instead, with `-29004` "possible environment
+mismatch". Others report this for most newly provisioned identities (nab138/iloader#1648). Keep an
+identity that works: don't delete the file in `~/.config/AltServer/anisette-v3/`.
+
+Verified on 2026-12-28 with v3 anisette from `new.ani.sidestore.io` and an identity provisioned on
+2026-11-05. With an empty username the old build got `-20970` and the new one `-80002` "Username is
+invalid". A real free account then signed in, and AltServer installed two apps on iOS 27. `-29004` did
+not occur. A newly provisioned identity was not tested.
+
 ## Log output
 
 The log, with or without `-d`, shows the steps, status codes, `au`/`hsc` and the first 8 characters
@@ -275,6 +300,7 @@ strings build/AltServer-x86_64 | grep -c "Sanitized client info"    # Fix 2, sig
 grep -c idevice_sockaddr_len libraries/libimobiledevice/src/idevice.c  # Fix 3, netmuxd  -> >= 1
 strings build/AltServer-x86_64 | grep -c "noTrustedDevices"          # Fix 7, 2FA choice     -> >= 1
 strings build/AltServer-x86_64 | grep -c "/v3/provisioning_session"  # Fix 8, anisette v3    -> 1
+strings build/AltServer-x86_64 | grep -cx "capp"                     # Fix 9, client app name -> 1
 ```
 
 ## Running
@@ -288,11 +314,12 @@ USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015 \
 default anisette server is `https://new.ani.sidestore.io` with the v3 protocol (Fix 8);
 `ALTSERVER_ANISETTE_SERVER` selects another one, which must provide Mac anisette (Fix 5).
 
-To check sign-in without real credentials, run it with a throwaway account. HTTP 503 means Apple's
+To check sign-in without real credentials, run it with an empty username (`-a "" -p ""`). `-80002`
+"Username is invalid" means Apple accepted the request and looked at the account. HTTP 503 means Apple's
 edge is blocking, `-80045` means the client info does not match the anisette provisioning (Fix 4),
-and an account error such as `-20970` "account information entered incorrectly" means the request
-passed every check up to the password. A made-up account cannot reach the step where `-80046`
-occurs, so this test cannot prove that a setup is free of it.
+`-20970` means the request doesn't name the client app (Fix 9), and `-29004` means Apple refuses the
+anisette identity. This test cannot reach the step where `-80046` occurs, so it cannot prove that a
+setup is free of it.
 
 ## Deploying and monitoring
 

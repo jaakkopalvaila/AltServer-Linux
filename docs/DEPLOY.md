@@ -252,6 +252,9 @@ again.
 | `-80043` | Apple refuses the anisette server's identity (mac-ani.jkcoxson.com since 2026-11-05). Use another server, for example the default new.ani.sidestore.io. |
 | `-80045` | The client info doesn't match the anisette provisioning. Leave `ALTSERVER_CLIENT_INFO` unset (Fix 4). |
 | `-80046` after the code | The anisette data isn't from a Mac. Use a Mac anisette server (Fix 5); the monitor's Anisette server check shows the client info. |
+| `-20970` "entered incorrectly" | With a build older than Fix 9, or in AltStore on the phone: usually not the password. Apple refuses sign-ins that don't name the client app. Update AltServer; until AltStore is updated, install from the command line (step 6). With a build that has Fix 9, check the Apple ID and password. |
+| `-29004` "environment mismatch" | Apple refuses the anisette identity, most often a new one (Fix 9). Don't retry in a loop with a real account. |
+| "Request canceled by user" before "Signing in" | The anisette server didn't answer. Nothing was sent to Apple, so you can try again later. |
 | `-36607` "Try again later" | Often after an account lock or password reset, and it can last days. **Don't retry during that period.** Also check the clock (monitor). |
 | `-20209` / account locked | Apple locked the account after failed sign-ins. Unlock it at iforgot.apple.com, or in Settings on an Apple device signed in with it. |
 | "still requires two-factor authentication" | The code went the wrong way. Set `ALTSERVER_2FA=sms` (or `trusteddevice`) for the command-line sign-in (Fix 7). |
