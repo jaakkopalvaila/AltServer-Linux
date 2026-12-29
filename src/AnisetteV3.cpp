@@ -47,8 +47,11 @@ namespace
 		std::string userAgent;
 	};
 
+	constexpr const char* ProvisioningSerial = "C02000000000";
+
 	struct State
 	{
+		std::string serialNumber;
 		std::vector<unsigned char> identifier; // 16 random bytes
 		std::vector<unsigned char> adiPB;      // empty until provisioned
 	};
@@ -288,6 +291,11 @@ namespace
 				state.adiPB = utility::conversions::from_base64(json.at("adi_pb").as_string());
 			}
 
+			if (json.has_field("serial_number") && json.at("serial_number").as_string() == ProvisioningSerial)
+			{
+				state.serialNumber = json.at("serial_number").as_string();
+			}
+
 			if (state.identifier.size() != 16)
 			{
 				throw std::runtime_error("identifier isn't 16 bytes");
@@ -310,6 +318,10 @@ namespace
 		auto json = json::value::object();
 		json["identifier"] = json::value::string(utility::conversions::to_base64(state.identifier));
 		json["adi_pb"] = json::value::string(utility::conversions::to_base64(state.adiPB));
+		if (!state.serialNumber.empty())
+		{
+			json["serial_number"] = json::value::string(state.serialNumber);
+		}
 		std::string contents = json.serialize();
 
 		std::string temporaryPath = path + ".tmp";
@@ -374,6 +386,11 @@ namespace
 			{ "X-Apple-I-TimeZone", "UTC" },
 			{ "X-Apple-Locale", "en_US" },
 		};
+
+		if (httpMethod == methods::POST && !state.serialNumber.empty())
+		{
+			headers.emplace("X-Apple-I-SRL-NO", state.serialNumber);
+		}
 
 		for (auto& pair : headers)
 		{
@@ -672,6 +689,7 @@ std::shared_ptr<AnisetteData> AnisetteV3::FetchAnisetteData(const std::string& s
 	}
 	else
 	{
+		state.serialNumber = ProvisioningSerial;
 		state.identifier.resize(16);
 		if (RAND_bytes(state.identifier.data(), (int)state.identifier.size()) != 1)
 		{
@@ -712,7 +730,7 @@ std::shared_ptr<AnisetteData> AnisetteV3::FetchAnisetteData(const std::string& s
 		LocalUserID(state),
 		std::strtoull(headers->routingInfo.c_str(), nullptr, 10),
 		DeviceID(state),
-		"0",
+		state.serialNumber.empty() ? "0" : state.serialNumber,
 		clientInfo.clientInfo,
 		now,
 		"en_US",
