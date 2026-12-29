@@ -44,7 +44,7 @@ AltServer, from the [Releases](https://github.com/jaakkopalvaila/AltServer-Linux
 
 ```bash
 mkdir -p ~/AltServer && cd ~/AltServer
-curl -LO https://github.com/jaakkopalvaila/AltServer-Linux/releases/download/ng-2026-11-05/AltServer-x86_64
+curl -LO https://github.com/jaakkopalvaila/AltServer-Linux/releases/download/ng-2026-12-28/AltServer-x86_64
 chmod +x AltServer-x86_64
 ```
 
