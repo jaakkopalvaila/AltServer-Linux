@@ -223,7 +223,7 @@ std::shared_ptr<AnisetteData> AnisetteDataManager::FetchAnisetteData()
 					jsonVal.at("X-Apple-I-MD-LU").as_string(),
 					std::atoi(jsonVal.at("X-Apple-I-MD-RINFO").as_string().c_str()),
 					jsonVal.at("X-Mme-Device-Id").as_string(),
-					jsonVal.at("X-Apple-I-SRL-NO").as_string(),
+					AnisetteV3::SerialNumber(jsonVal.at("X-Apple-I-SRL-NO").as_string()),
 					sanitizedClientInfo,
 					tv,
 					jsonVal.at("X-Apple-Locale").as_string(),

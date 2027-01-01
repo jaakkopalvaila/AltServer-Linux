@@ -633,6 +633,19 @@ namespace
 	}
 }
 
+// Since 2027-01-01 Apple answers -20970 to sign-ins with some placeholder serial numbers, such as the "0" that
+// anisette servers return (README-NG, Fix 10). ALTSERVER_SERIAL_NUMBER replaces the default.
+std::string AnisetteV3::SerialNumber(const std::string& serverValue)
+{
+	const char* value = getenv("ALTSERVER_SERIAL_NUMBER");
+	if (value != nullptr && strlen(value) > 0)
+	{
+		return value;
+	}
+
+	return (serverValue.empty() || serverValue == "0") ? "C02000010000" : serverValue;
+}
+
 bool AnisetteV3::IsSupported(const std::string& serverURL)
 {
 	try
@@ -712,7 +725,7 @@ std::shared_ptr<AnisetteData> AnisetteV3::FetchAnisetteData(const std::string& s
 		LocalUserID(state),
 		std::strtoull(headers->routingInfo.c_str(), nullptr, 10),
 		DeviceID(state),
-		"0",
+		SerialNumber(""),
 		clientInfo.clientInfo,
 		now,
 		"en_US",

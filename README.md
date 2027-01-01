@@ -34,8 +34,8 @@ A free Apple ID allows 3 sideloaded apps at a time and 10 new app IDs per week.
 - **The first pairing needs a USB cable.**
 - **The phone must be on the same network** when a refresh is due.
 - **AltStore on the phone may not be able to sign in** (`-20970`, since 25 December 2026), because it signs in
-  to Apple itself. Until AltStore is updated, install and renew apps from the command line
-  ([README-NG.md, Fix 9](README-NG.md)).
+  to Apple itself. It needs AltStore Classic 2.3.5 build 80 or later; until then, install and renew apps
+  from the command line ([README-NG.md, Fixes 9 and 10](README-NG.md)).
 - **AltJIT is not supported.**
 - **One signer per Apple ID.** Do not use the same Apple ID with AltServer on a Mac or PC, Sideloadly
   or Xcode at the same time: each one revokes the other's certificate.
@@ -62,7 +62,7 @@ take days. After one or two failures, stop and read the log before you try again
 | --- | --- |
 | iOS 26.4+ / 27 signing | **Fixed.** Signed apps launch again (ldid from AltServer for Windows 1.7.4) |
 | Apple sign-in, 2026 blocks | **Fixed.** Mac anisette with the v3 protocol by default, so Apple sees one stable device |
-| `-20970` since 25 December 2026 | **Fixed** for sign-ins from this host. AltStore on the phone needs its own update |
+| `-20970` since 25 December 2026, and again since 1 January 2027 | **Fixed** for sign-ins from this host. AltStore on the phone needs its own update |
 | Two-factor codes | Trusted-device and **SMS** codes, chosen automatically from the account's settings |
 | netmuxd >= 0.3 | **Fixed.** Connects to netmuxd directly; no address-translation proxy |
 | Logs | No passwords, codes, tokens or anisette secrets in the output |
@@ -83,6 +83,7 @@ Without arguments, AltServer runs as the daemon that AltStore talks to. With `-u
 | `ALTSERVER_ANISETTE_SERVER` | `https://new.ani.sidestore.io` | The anisette server. It must provide Mac anisette |
 | `ALTSERVER_ANISETTE_PROTOCOL` | `auto` | `v3`, `v1` or `auto` (v3 when the server supports it) |
 | `ALTSERVER_2FA` | `auto` | `auto`, `sms` or `trusteddevice` |
+| `ALTSERVER_SERIAL_NUMBER` | `C02000010000` | Serial number sent to Apple at sign-in (Fix 10) |
 | `ALTSERVER_CLIENT_INFO` | the anisette server's own | Override the client info sent to Apple |
 
 The anisette v3 identity is kept in `~/.config/AltServer/anisette-v3/`, readable by its owner only.

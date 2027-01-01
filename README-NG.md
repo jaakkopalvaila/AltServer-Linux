@@ -262,6 +262,20 @@ Verified on 2026-12-28 with v3 anisette from `new.ani.sidestore.io` and an ident
 invalid". A real free account then signed in, and AltServer installed two apps on iOS 27. `-29004` did
 not occur. A newly provisioned identity was not tested.
 
+## Fix 10 — 1 January 2027: -20970 again, serial number
+
+Since about 03:20 UTC on 1 January 2027 Apple also answers `-20970` to sign-ins with some placeholder serial
+numbers, again before it looks at the account (FrizzleM/siboot#43). AltServer sent `0` as
+`X-Apple-I-SRL-NO` in `cpd`, so every build before this fix fails, also with Fix 9.
+
+It now sends `C02000010000`, the number that iloader 2.4.9 uses. An anisette v1 server's own serial number is
+kept, unless it is empty or `0`. `ALTSERVER_SERIAL_NUMBER` sets another one, if Apple refuses this one
+later. AltStore gets the same number when it asks AltServer for anisette data.
+
+Verified on 2027-01-01 with an empty username and the identity provisioned on 2026-11-05: `0` got
+`-20970`, `C02000010000` and `C02LKHBBFD57` (AltStore's own) got `-80002`. A real free account then signed
+in, and AltServer installed two apps on iOS 27. The identity did not have to be provisioned again.
+
 ## Log output
 
 The log, with or without `-d`, shows the steps, status codes, `au`/`hsc` and the first 8 characters
@@ -301,6 +315,7 @@ grep -c idevice_sockaddr_len libraries/libimobiledevice/src/idevice.c  # Fix 3, 
 strings build/AltServer-x86_64 | grep -c "noTrustedDevices"          # Fix 7, 2FA choice     -> >= 1
 strings build/AltServer-x86_64 | grep -c "/v3/provisioning_session"  # Fix 8, anisette v3    -> 1
 strings build/AltServer-x86_64 | grep -cx "capp"                     # Fix 9, client app name -> 1
+strings build/AltServer-x86_64 | grep -c "ALTSERVER_SERIAL_NUMBER"   # Fix 10, serial number -> 1
 ```
 
 ## Running
@@ -317,7 +332,8 @@ default anisette server is `https://new.ani.sidestore.io` with the v3 protocol (
 To check sign-in without real credentials, run it with an empty username (`-a "" -p ""`). `-80002`
 "Username is invalid" means Apple accepted the request and looked at the account. HTTP 503 means Apple's
 edge is blocking, `-80045` means the client info does not match the anisette provisioning (Fix 4),
-`-20970` means the request doesn't name the client app (Fix 9), and `-29004` means Apple refuses the
+`-20970` means the request doesn't name the client app (Fix 9) or Apple refuses its serial number
+(Fix 10), and `-29004` means Apple refuses the
 anisette identity. This test cannot reach the step where `-80046` occurs, so it cannot prove that a
 setup is free of it.
 
